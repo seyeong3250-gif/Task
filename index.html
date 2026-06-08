@@ -1,0 +1,2185 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>신나는 장구 리듬 게임 🥁</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
+
+body {
+  margin: 0;
+  background: #fff5eb;
+  color: #4a3728;
+  font-family: 'Jua', sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+video, canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+video {
+  object-fit: cover;
+  transform: scaleX(-1);
+  opacity: 0.3;
+}
+#ui {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  z-index: 10;
+  font-size: 26px;
+  background: rgba(255, 255, 255, 0.85);
+  padding: 15px 25px;
+  border-radius: 20px;
+  box-shadow: 0 8px 0 #e6cca8;
+  border: 3px solid #4a3728;
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 🛑 그만하기 버튼 — 좌상단 (play-hud와 충돌 없도록) */
+#stop-container {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 10;
+}
+.btn-stop {
+  font-family: 'Jua', sans-serif;
+  font-size: 22px;
+  padding: 10px 20px;
+  border: 4px solid #4a3728;
+  border-radius: 18px;
+  background: #ff7675;
+  color: white;
+  cursor: pointer;
+  box-shadow: 0 6px 0 #4a3728;
+  transition: all 0.1s ease;
+  text-shadow: 1px 1px 0 rgba(0,0,0,0.2);
+}
+.btn-stop:hover {
+  background: #ff8a80;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 0 #4a3728;
+}
+.btn-stop:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 #4a3728;
+}
+
+/* 🎯 판정 텍스트 피드백 */
+#judgment-display {
+  position: fixed;
+  top: 25%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(1);
+  font-size: 75px;
+  font-weight: bold;
+  z-index: 12;
+  pointer-events: none;
+  opacity: 0;
+  text-shadow: 3px 3px 0 #000;
+  transition: transform 0.1s ease-out, opacity 0.1s ease-out;
+}
+
+/* 🔥 콤보 표시 스타일 */
+#combo-box {
+  position: fixed;
+  top: 35%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 45px;
+  color: #fdcb6e;
+  text-shadow: 2px 2px 0 #4a3728, -1px -1px 0 #4a3728, 1px -1px 0 #4a3728, -1px 1px 0 #4a3728, 1px 1px 0 #4a3728;
+  font-weight: bold;
+  opacity: 0;
+  z-index: 11;
+  pointer-events: none;
+  transition: transform 0.1s ease;
+}
+
+/* 🎛️ 리듬게임 떨어지는 노트 레일 레이아웃 */
+#rail-container {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 860px; 
+  height: 100%;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 4;
+}
+.rail {
+  width: 300px; 
+  height: 100%;
+  background: rgba(74, 55, 40, 0.01);
+  position: relative;
+}
+
+/* 🎯 판정선 */
+#judgment-bar {
+  position: fixed;
+  bottom: 42%;  
+  left: 0;
+  width: 100vw; 
+  height: 120px;   
+  background: rgba(255, 255, 255, 0.9); 
+  border: none;   
+  box-shadow: none; 
+  z-index: 3;
+  box-sizing: border-box;
+}
+
+/* 🔴🔵🟡 노트 스타일 */
+.note {
+  position: absolute;
+  width: 100px !important;
+  height: 100px !important;
+  min-width: 100px !important;
+  max-width: 100px !important;
+  min-height: 100px !important;
+  max-height: 100px !important;
+  box-sizing: border-box; 
+  border-radius: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 34px;
+  color: white;
+  font-weight: bold;
+  border: 5px solid #4a3728;
+  box-shadow: 0 6px 0 rgba(0,0,0,0.2);
+  z-index: 6;
+  overflow: hidden;
+}
+.note.kung { background: #ff7675; }
+.note.deok { background: #74b9ff; }
+.note.deong { background: #ffeaa7; color: #4a3728; }
+
+/* 🥁 장구 모양 레이아웃 */
+#janggu-container {
+  position: fixed;
+  bottom: 2%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 860px; 
+  height: 320px; 
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+#janggu-body {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 260px; 
+  height: 100px; 
+  background: #ba4a00;
+  border: 6px solid #4a3728;
+  border-radius: 20px;
+  box-shadow: 0 8px 0 #7e3100;
+  z-index: 1;
+}
+#janggu-body::before, #janggu-body::after {
+  content: '';
+  position: absolute;
+  width: 110%;
+  height: 7px;
+  background: #ff7675;
+  left: -5%;
+}
+#janggu-body::before { top: 20px; transform: rotate(-4deg); }
+#janggu-body::after { bottom: 20px; transform: rotate(4deg); }
+
+.drum {
+  width: 300px; 
+  height: 300px; 
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 72px; 
+  font-weight: bold;
+  border: 11px solid #e5c290;
+  outline: 6px solid #4a3728;
+  box-shadow: 0 12px 0 #4a3728;
+  z-index: 2;
+  position: relative;
+  transition: transform 0.1s ease, background 0.15s ease; 
+  background: #ffffff; 
+}
+.drum span {
+  font-size: 22px;
+  margin-top: 2px;
+  opacity: 0.8;
+}
+
+#left { color: #c0392b; }
+#right { color: #2e4053; }
+
+@keyframes drum-shake {
+  0% { transform: scale(0.93); }
+  20% { transform: translate(-8px, 6px) rotate(-2deg); }
+  40% { transform: translate(6px, -6px) rotate(2deg); }
+  60% { transform: translate(-5px, -3px); }
+  100% { transform: translate(0, 0) scale(1); }
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  background: #ffeaa7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}
+.modal h1 {
+  font-size: 82px;
+  color: #ff7675;
+  text-shadow: 4px 4px 0 #4a3728;
+  margin: 0 0 14px 0;
+}
+.modal p {
+  font-size: 32px;
+  color: #4a3728;
+  margin: 0 0 30px 0;
+}
+
+/* ══════════════════════════════════
+   🥁 장단 학습 / 연주 모드 미니 장구
+   — 리듬 게임 장구와 동일한 스타일로 통일
+══════════════════════════════════ */
+#jangdan-drum-guide {
+  display: none;
+  position: fixed;
+  bottom: 2%;               /* 리듬 게임 #janggu-container와 동일한 하단 위치 */
+  left: 50%;
+  transform: translateX(-50%);
+  width: 860px;             /* 리듬 게임 컨테이너와 동일한 너비 */
+  height: 320px;
+  align-items: center;
+  justify-content: space-between;  /* 양 드럼을 양 끝으로, 몸통은 absolute로 가운데 */
+  z-index: 6;
+}
+
+/* 미니 드럼: 리듬 게임 .drum 스타일 그대로 복사 */
+.mini-drum {
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 72px;
+  font-weight: bold;
+  background: #ffffff;
+  border: 11px solid #e5c290;
+  outline: 6px solid #4a3728;
+  box-shadow: 0 12px 0 #4a3728;
+  transition: background 0.15s, transform 0.1s, box-shadow 0.1s;
+  position: relative;
+  z-index: 2;
+}
+.mini-drum span { font-size: 22px; margin-top: 2px; opacity: 0.8; }
+
+/* 왼손(쿵)=빨강, 오른손(덕)=파랑 — 리듬 게임 #left/#right와 동일 */
+#mini-left  { color: #c0392b; }
+#mini-right { color: #2e4053; }
+
+/* 히트 시 시각 피드백 */
+#mini-left.hit        { background: #fecaba !important; transform: scale(0.93); box-shadow: 0 4px 0 #4a3728; }
+#mini-right.hit       { background: #d6eaf8 !important; transform: scale(0.93); box-shadow: 0 4px 0 #4a3728; }
+#mini-left.hit-both,
+#mini-right.hit-both  { background: #fff3cd !important; transform: scale(0.93); box-shadow: 0 4px 0 #4a3728; }
+
+/* 가운데 장구 몸통: 리듬 게임 #janggu-body와 동일한 스타일 */
+#mini-janggu-body {
+  position: absolute;       /* #jangdan-drum-guide 기준으로 정중앙 배치 */
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 260px;
+  height: 100px;
+  background: #ba4a00;
+  border: 6px solid #4a3728;
+  border-radius: 20px;
+  box-shadow: 0 8px 0 #7e3100;
+  z-index: 1;
+}
+/* 장구 몸통의 줄 장식 (리듬 게임과 동일) */
+#mini-janggu-body::before,
+#mini-janggu-body::after {
+  content: '';
+  position: absolute;
+  width: 110%;
+  height: 7px;
+  background: #ff7675;
+  left: -5%;
+}
+#mini-janggu-body::before { top: 20px;    transform: rotate(-4deg); }
+#mini-janggu-body::after  { bottom: 20px; transform: rotate(4deg); }
+
+/* 🏆 결과창 및 통계 디자인 */
+#final-info-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 25px;
+  background: white;
+  padding: 25px 50px;
+  border-radius: 25px;
+  border: 4px solid #4a3728;
+  box-shadow: 0 8px 0 #4a3728;
+  min-width: 440px;
+}
+#rank-display {
+  font-size: 65px; 
+  font-weight: bold;
+  text-shadow: 2px 2px 0 #000;
+  margin: 0;
+  line-height: 1.1;
+}
+#rank-message {
+  font-size: 24px;
+  color: #4a3728;
+  margin-bottom: 5px;
+  font-weight: bold;
+}
+.score-row {
+  display: flex;
+  gap: 30px;
+  font-size: 28px;
+}
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 20px;
+  width: 100%;
+  border-top: 2px dashed #e6cca8;
+  padding-top: 15px;
+  margin-top: 5px;
+  font-size: 22px;
+}
+.stat-item {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* ══════════════════════════════════
+   🤚 리듬 게임 시작 전 손 동작 안내 오버레이
+   (장단 학습 play-intro와 별도로 분리)
+══════════════════════════════════ */
+#hand-guide-overlay {
+  position: fixed;
+  inset: 0;
+  background: #fff5eb;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  gap: 28px;
+}
+#hand-guide-overlay h2 {
+  font-size: 62px;
+  color: #ff7675;
+  text-shadow: 4px 4px 0 #4a3728;
+  margin: 0;
+  animation: popIn 0.4s ease;
+}
+.hand-guide-cards {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.hand-card {
+  background: white;
+  border: 4px solid #4a3728;
+  border-radius: 24px;
+  padding: 22px 36px;
+  box-shadow: 0 8px 0 #e6cca8;
+  font-size: 28px;
+  color: #4a3728;
+  text-align: center;
+  line-height: 1.8;
+  min-width: 200px;
+}
+.hand-card .beat-icon { font-size: 64px; display: block; margin-bottom: 6px; }
+/* 노트 색상과 통일: 쿵=빨강, 덕=파랑, 덩=노랑 */
+.hand-card.kung  { border-color: #ff7675; box-shadow: 0 8px 0 #ff7675; }
+.hand-card.deok  { border-color: #74b9ff; box-shadow: 0 8px 0 #74b9ff; }
+.hand-card.deong { border-color: #e0b800; box-shadow: 0 8px 0 #e0b800; }
+
+/* 3·2·1 카운트다운 오버레이 */
+#ready-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(255, 245, 235, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 15;
+  font-size: 140px;
+  color: #ff7675;
+  text-shadow: 6px 6px 0 #4a3728;
+}
+
+/* 일반 버튼 */
+button {
+  font-family: 'Jua', sans-serif;
+  font-size: 45px;
+  padding: 20px 70px;
+  border: 6px solid #4a3728;
+  border-radius: 50px; 
+  cursor: pointer;
+  transition: all 0.15s ease-out;
+  color: white;
+  text-shadow: 2px 2px 0 rgba(0,0,0,0.2);
+  background: #ff8a80; 
+  box-shadow: 0 8px 0 #4a3728, 0 15px 25px rgba(0,0,0,0.15);
+}
+button:hover {
+  transform: translateY(-2px);
+  background: #ff9e94;
+  box-shadow: 0 12px 0 #4a3728, 0 18px 30px rgba(0,0,0,0.2);
+}
+button:active {
+  transform: translateY(8px); 
+  box-shadow: 0 2px 0 #4a3728, 0 5px 10px rgba(0,0,0,0.1); 
+}
+
+#gameover button {
+  background: #74b9ff;
+  border-radius: 20px;
+  font-size: 28px;
+  padding: 10px 30px;
+  box-shadow: 0 8px 0 #4a3728;
+}
+#gameover button:hover { background: #8aceff; }
+#gameover button:active { transform: translateY(5px); box-shadow: 0 3px 0 #4a3728; }
+
+
+/* 모드/난이도 선택 행 */
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  margin-bottom: 24px;
+}
+.setting-row label {
+  font-size: 38px;
+  font-weight: bold;
+  color: #4a3728;
+}
+select.mode-select {
+  font-family: 'Jua', sans-serif;
+  font-size: 36px;
+  padding: 16px 28px;
+  border-radius: 25px;
+  border: 4px solid #4a3728;
+  background: white;
+  color: #4a3728;
+  box-shadow: 0 6px 0 #e6cca8;
+  outline: none;
+  cursor: pointer;
+}
+
+
+/* 🎼 정간보 패널 */
+#jeongganbo-container {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 1800px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 3px solid #4a3728;
+  border-radius: 12px;
+  padding: 5px 20px;
+  padding-bottom: 10px;
+  box-shadow: 0 6px 0 #e6cca8;
+  z-index: 5;
+  display: none;
+  width: fit-content;
+  min-width: 60%;
+  margin-bottom: 5px;
+}
+#jeongganbo-title {
+  font-size: 35px;
+  text-align: center;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  color: #ba4a00;
+}
+.jeongganbo-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin-bottom: 8px;
+}
+.jeongganbo-table td {
+  border: 3px solid #4a3728;
+  width: auto;
+  height: 130px;
+  text-align: center;
+  vertical-align: middle;
+  font-size: 52px;
+  font-weight: bold;
+  background: #fffdf9;
+}
+.jeongganbo-table td.active {
+  background: #F79646 !important;
+}
+.guiem-row td {
+  height: 100px;
+  font-size: 50px;
+  background: #f8f9fa;
+  color: #2f3542;
+  border-top: 3px solid #4a3728;
+  padding: 0 10px;
+}
+
+/* ══════════════════════════════════
+   🥁 장단→연주 전환 오버레이
+══════════════════════════════════ */
+#play-intro {
+  position: fixed;
+  inset: 0;
+  background: #fff5eb;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  gap: 28px;
+}
+#play-intro h2 {
+  font-size: 66px;
+  color: #ff7675;
+  text-shadow: 4px 4px 0 #4a3728;
+  margin: 0;
+  animation: popIn 0.4s ease;
+}
+@keyframes popIn {
+  0%   { transform: scale(0.6); opacity: 0; }
+  75%  { transform: scale(1.06); }
+  100% { transform: scale(1);   opacity: 1; }
+}
+/* 장단 정보 박스: 모드 선택 화면과 동일한 카드 스타일 */
+#play-intro .jd-info-box {
+  background: white;
+  border: 4px solid #4a3728;
+  border-radius: 25px;
+  padding: 28px 56px;
+  box-shadow: 0 8px 0 #e6cca8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  min-width: 420px;
+}
+#play-intro .jd-info-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  font-size: 28px;
+  color: #4a3728;
+}
+#play-intro .jd-info-row label {
+  font-weight: bold;
+  white-space: nowrap;
+}
+#play-intro .jd-info-value {
+  font-family: 'Jua', sans-serif;
+  font-size: 28px;
+  padding: 10px 28px;
+  border-radius: 20px;
+  border: 3px solid #4a3728;
+  background: #fff5eb;
+  color: #4a3728;
+  box-shadow: 0 5px 0 #e6cca8;
+}
+/* 연주 시작 버튼: 하늘색 */
+#pi-start-btn {
+  background: #74b9ff !important;
+  box-shadow: 0 8px 0 #2980b9 !important;
+}
+#pi-start-btn:hover  { background: #8ecfff !important; box-shadow: 0 12px 0 #2980b9 !important; }
+#pi-start-btn:active { background: #5aa3e8 !important; box-shadow: 0 3px 0 #2980b9 !important; }
+.btn-go {
+  font-family: 'Jua', sans-serif;
+  font-size: 42px;
+  padding: 18px 68px;
+  border: 6px solid #4a3728;
+  border-radius: 999px;
+  background: #00b894;
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 8px 0 #4a3728;
+  transition: all 0.12s ease;
+  text-shadow: 1px 1px 0 rgba(0,0,0,0.15);
+}
+.btn-go:hover  { transform: translateY(-3px); box-shadow: 0 12px 0 #4a3728; background: #00cba3; }
+.btn-go:active { transform: translateY(5px);  box-shadow: 0 3px 0 #4a3728; }
+.btn-back {
+  font-family: 'Jua', sans-serif;
+  font-size: 24px;
+  padding: 10px 34px;
+  border: 3px solid #4a3728;
+  border-radius: 999px;
+  background: #b2bec3;
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 5px 0 #4a3728;
+  transition: all 0.12s ease;
+}
+.btn-back:hover  { background: #c8d2d7; transform: translateY(-2px); }
+.btn-back:active { transform: translateY(3px); box-shadow: 0 2px 0 #4a3728; }
+
+/* ══════════════════════════════════
+   🎯 연주 모드 정간보 상태 클래스
+══════════════════════════════════ */
+/* 현재 박자 칸 (배경색만 변경) */
+.jeongganbo-table td.play-cur {
+  background: #F79646 !important;
+}
+/* 맞게 친 칸 */
+.jeongganbo-table td.play-ok {
+  background: #7EC8FF !important;
+  color: #fff;
+}
+/* 틀리게 친 칸 */
+.jeongganbo-table td.play-bad {
+  background: #FFB69F !important;
+  color: #fff;
+}
+/* 못 친 칸 */
+.jeongganbo-table td.play-miss {
+  background: #636e72 !important;
+  color: #dfe6e9;
+}
+
+/* ══════════════════════════════════
+   🎯 연주 모드 판정 텍스트
+══════════════════════════════════ */
+#play-judgment {
+  position: fixed;
+  top: 70%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(1);
+  font-size: 74px;
+  font-weight: bold;
+  z-index: 12;
+  pointer-events: none;
+  opacity: 0;
+  text-shadow: 3px 3px 0 rgba(0,0,0,0.2);
+  transition: opacity 0.12s, transform 0.12s;
+}
+
+/* ══════════════════════════════════
+   📊 연주 모드 HUD (우상단)
+══════════════════════════════════ */
+#play-hud {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  right: auto;
+  z-index: 10;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.play-hud-pill {
+  background: rgba(255,255,255,0.92);
+  border: 3px solid #4a3728;
+  border-radius: 16px;
+  padding: 9px 20px;
+  font-size: 22px;
+  box-shadow: 0 5px 0 #e6cca8;
+  white-space: nowrap;
+}
+
+/* ══════════════════════════════════
+   🏆 연주 결과 화면
+══════════════════════════════════ */
+#play-result {
+  position: fixed;
+  inset: 0;
+  background: #ffeaa7;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  gap: 22px;
+}
+#play-result h1 {
+  font-size: 64px;
+  color: #ff7675;
+  text-shadow: 4px 4px 0 #4a3728;
+  margin: 0;
+}
+#play-result-card {
+  background: #fff;
+  border: 4px solid #4a3728;
+  border-radius: 28px;
+  padding: 28px 64px;
+  box-shadow: 0 10px 0 #4a3728;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  min-width: 440px;
+}
+#pr-grade {
+  font-size: 60px;
+  font-weight: bold;
+  text-shadow: 3px 3px 0 rgba(0,0,0,0.12);
+  line-height: 1.1;
+}
+#pr-msg {
+  font-size: 22px;
+  color: #4a3728;
+  font-weight: bold;
+  text-align: center;
+}
+.pr-stats {
+  display: flex;
+  gap: 28px;
+  border-top: 2px dashed #e6cca8;
+  padding-top: 14px;
+  margin-top: 4px;
+}
+.pr-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.pr-stat-lbl { font-size: 17px; color: #636e72; }
+.pr-stat-num { font-size: 32px; font-weight: bold; }
+.pr-btn-row  { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+</style>
+</head>
+<body>
+
+<div id="start" class="modal">
+  <h1>🥁 신나는 장구 리듬 게임</h1><!-- ✏️ 수정 가능: 메인 타이틀 -->
+  <p>모드를 선택하고 신나게 장구를 배워보아요!</p><!-- ✏️ 수정 가능: 메인 부제목 -->
+
+  <div class="setting-row">
+    <label>🎮 모드 :</label>
+    <select id="game-mode" class="mode-select" onchange="toggleModeSettings()">
+      <option value="rhythm" selected>리듬 게임 🚀</option><!-- ✏️ 수정 가능: 모드 이름 -->
+      <option value="jangdan">장단 학습 🎼</option><!-- ✏️ 수정 가능: 모드 이름 -->
+    </select>
+  </div>
+
+  <div id="rhythm-options" class="setting-row">
+    <label>🎯 난이도 :</label>
+    <select id="difficulty-select" class="mode-select">
+      <option value="easy">쉬움 🐥</option><!-- ✏️ 수정 가능: 난이도 이름 -->
+      <option value="normal" selected>보통 ☺️</option><!-- ✏️ 수정 가능: 난이도 이름 -->
+      <option value="hard">어려움 🔥</option><!-- ✏️ 수정 가능: 난이도 이름 -->
+    </select>
+  </div>
+
+  <div id="jangdan-options" class="setting-row" style="display:none;">
+    <label>🥁 장단 :</label>
+    <select id="jangdan-type" class="mode-select">
+      <option value="semachi">세마치 장단🌾</option><!-- ✏️ 수정 가능: 장단 선택 이름 -->
+      <option value="jajinmori1">자진모리 기본 장단 🌪️</option><!-- ✏️ 수정 가능 -->
+      <option value="jajinmori2">자진모리 변형 장단 ⚡</option><!-- ✏️ 수정 가능 -->
+      <option value="hwimori">휘모리 장단 🎶</option><!-- ✏️ 수정 가능 -->
+      <option value="jungungmori">중중모리 장단 🌊</option><!-- ✏️ 수정 가능 -->
+    </select>
+  </div>
+
+  <button onclick="unlockAndStart()">시작하기 ▶️</button><!-- ✏️ 수정 가능: 시작 버튼 텍스트 -->
+</div>
+
+<div id="gameover" class="modal" style="display: none;">
+  <h1> 연주 결과 </h1><!-- ✏️ 수정 가능: 결과 화면 타이틀 -->
+  <p id="gameover-msg" style="font-size:26px; color:#4a3728; margin:0 0 15px 0;">정말 멋진 연주였어요!</p>
+  <div id="final-info-box">
+    <div id="rank-display">-</div>
+    <div id="rank-message">-</div>
+    <div class="score-row">
+      <div>현재 점수: <span id="result-score" style="color:#ff7675; font-weight:bold;">0</span>점</div>
+      <div>최대 콤보: <span id="result-max-combo" style="color:#e67e22; font-weight:bold;">0</span>회</div>
+    </div>
+    <div class="stats-grid" id="rhythm-stats">
+      <div class="stat-item" style="color: #e67e22;"><span>PERFECT</span><span id="stat-perfect">0</span></div>
+      <div class="stat-item" style="color: #2ecc71;"><span>GREAT</span><span id="stat-great">0</span></div>
+      <div class="stat-item" style="color: #3498db;"><span>GOOD</span><span id="stat-good">0</span></div>
+      <div class="stat-item" style="color: #e74c3c;"><span>MISS</span><span id="stat-miss">0</span></div>
+    </div>
+  </div>
+  <button onclick="restartGame()">처음 화면으로 🔄</button><!-- ✏️ 수정 가능: 버튼 텍스트 -->
+</div>
+
+<div id="ready-overlay" style="display: none;">3</div>
+
+<!-- 🤚 리듬 게임 전용 손 동작 안내 화면 (장단 학습과 무관) -->
+<div id="hand-guide-overlay">
+  <h2>🥁 손 동작 안내</h2><!-- ✏️ 수정 가능: 손 안내 타이틀 -->
+  <div class="hand-guide-cards">
+    <div class="hand-card kung">
+      <span class="beat-icon">🤚</span>
+      <strong style="color:#ff7675; font-size:36px;">쿵</strong><br>
+      왼손으로 치기<!-- ✏️ 수정 가능: 설명 텍스트 -->
+    </div>
+    <div class="hand-card deok">
+      <span class="beat-icon">✋</span>
+      <strong style="color:#2980b9; font-size:36px;">덕</strong><br>
+      오른손으로 치기<!-- ✏️ 수정 가능: 설명 텍스트 -->
+    </div>
+    <div class="hand-card deong">
+      <span class="beat-icon">🙌</span>
+      <strong style="color:#b8860b; font-size:36px;">덩</strong><br>
+      양손 동시에 치기<!-- ✏️ 수정 가능: 설명 텍스트 -->
+    </div>
+  </div>
+  <button class="btn-go" onclick="closeHandGuideAndReady()" style="font-size:38px; padding:16px 60px;">
+    알겠어요! 시작! 🎵<!-- ✏️ 수정 가능: 버튼 텍스트 -->
+  </button>
+</div>
+
+<!-- ✨ 장단 듣기 → 연주 전환 화면 -->
+<div id="play-intro">
+  <h2>🥁 이제 직접 쳐봐요!</h2><!-- ✏️ 수정 가능: 전환 화면 타이틀 -->
+
+  <!-- 장단 정보 카드: 모드 선택 화면과 동일한 형식 -->
+  <div class="jd-info-box">
+    <div class="jd-info-row">
+      <label>🥁 장단 :</label>
+      <div class="jd-info-value" id="pi-jangdan-name"></div>
+    </div>
+    <div class="jd-info-row" style="font-size:23px; color:#636e72;">
+      🤚 <b style="color:#ff7675;">왼손(쿵)</b> &nbsp;｜&nbsp;
+      ✋ <b style="color:#74b9ff;">오른손(덕)</b> &nbsp;｜&nbsp;
+      🙌 <b style="color:#e0b800;">양손 동시(덩)</b>
+    </div>
+    <div class="jd-info-row" style="font-size:23px; color:#636e72;">
+      📺 정간보의 <span style="color:#F79646; font-weight:bold;">주황색 칸</span>에 맞춰 손을 내려치세요!<!-- ✏️ 수정 가능 -->
+    </div>
+  </div>
+
+  <div id="pi-countdown" style="display:none; font-size:80px; color:#ff7675; text-shadow:4px 4px 0 #4a3728; font-weight:bold; line-height:1;"></div>
+  <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap; justify-content:center;">
+    <button class="btn-go" id="pi-start-btn">연주 시작! 🎵</button><!-- ✏️ 수정 가능: 버튼 텍스트 -->
+    <button class="btn-back" onclick="backToStartFromIntro()">처음으로 돌아가기</button><!-- ✏️ 수정 가능 -->
+  </div>
+</div>
+
+<!-- 🎯 연주 모드 판정 텍스트 -->
+<div id="play-judgment"></div>
+
+<!-- 📊 연주 모드 HUD -->
+<div id="play-hud">
+  <div class="play-hud-pill">🔁 <span id="ph-lap">1</span> / <span id="ph-laps-total">2</span>회차</div><!-- ✏️ 수정 가능: 회차 표시 형식 -->
+  <div class="play-hud-pill">✅ <span id="ph-ok">0</span> &nbsp;❌ <span id="ph-miss">0</span></div>
+</div>
+
+<!-- 🏆 연주 결과 화면 -->
+<div id="play-result">
+  <h1>🎊 연주 결과 🎊</h1><!-- ✏️ 수정 가능: 결과 화면 타이틀 -->
+  <div id="play-result-card">
+    <div id="pr-grade"></div>
+    <div id="pr-msg"></div>
+    <div class="pr-stats">
+      <div class="pr-stat">
+        <span class="pr-stat-lbl">✅ 정확히</span><!-- ✏️ 수정 가능: 라벨 -->
+        <span class="pr-stat-num" id="pr-ok"  style="color:#00b894">0</span>
+      </div>
+      <div class="pr-stat">
+        <span class="pr-stat-lbl">❌ 놓침</span><!-- ✏️ 수정 가능: 라벨 -->
+        <span class="pr-stat-num" id="pr-bad" style="color:#ff7675">0</span>
+      </div>
+      <div class="pr-stat">
+        <span class="pr-stat-lbl">🎯 정확도</span><!-- ✏️ 수정 가능: 라벨 -->
+        <span class="pr-stat-num" id="pr-pct" style="color:#0984e3">0%</span>
+      </div>
+    </div>
+  </div>
+  <div class="pr-btn-row">
+    <button class="btn-go" onclick="replayPlayMode()" style="font-size:28px;padding:14px 40px;border-radius:20px;background:#74b9ff;box-shadow:0 8px 0 #2980b9;">다시 연주 🎵</button><!-- ✏️ 수정 가능: 버튼 텍스트 -->
+    <button onclick="backToStartFromResult()" style="font-size:28px;padding:14px 40px;border-radius:20px;box-shadow:0 6px 0 #4a3728;">처음으로 🔄</button><!-- ✏️ 수정 가능 -->
+  </div>
+</div>
+
+<video id="video" autoplay playsinline></video>
+<canvas id="canvas"></canvas>
+
+<div id="ui">
+  <div>⭐ 점수: <span id="score" style="color:#ff7675">0</span>점</div>
+  <div>⏳ 시간: <span id="time" style="color:#0984e3">60</span>초</div>
+  <div>🔥 최고 콤보: <span id="ui-max-combo" style="color:#e67e22">0</span>회</div>
+</div>
+
+<div id="stop-container" style="display: none;">
+  <button class="btn-stop" onclick="stopGameAndShowResult()">그만하기 🔴</button>
+</div>
+
+<!-- 장단 학습 / 연주 모드 장구: 리듬 게임과 동일한 구조 -->
+<div id="jangdan-drum-guide">
+  <div class="mini-drum" id="mini-left">쿵<span>(왼손)</span></div>
+  <div id="mini-janggu-body"></div>  <!-- absolute로 중앙 배치 -->
+  <div class="mini-drum" id="mini-right">덕<span>(오른손)</span></div>
+</div>
+
+<div id="jeongganbo-container">
+  <div id="jeongganbo-title">교사 시범 듣기 🎧</div>
+  <table class="jeongganbo-table">
+    <tr id="jeonggan-symbol-row"></tr>
+    <tr id="jeonggan-guiem-row" class="guiem-row"></tr>
+  </table>
+</div>
+
+<div id="judgment-display">PERFECT!!</div>
+<div id="combo-box">0 COMBO</div>
+
+<div id="rail-container">
+  <div id="left-rail" class="rail"></div>
+  <div id="right-rail" class="rail"></div>
+</div>
+
+<div id="judgment-bar"></div>
+
+<div id="janggu-container">
+  <div id="left" class="drum">쿵<span>(왼손)</span></div>
+  <div id="janggu-body"></div>
+  <div id="right" class="drum">덕<span>(오른손)</span></div>
+</div>
+
+<script>
+const GAME_PLAY_TIME = 60; // ✏️ 수정 가능: 리듬 게임 플레이 시간 (초)
+
+// 🏅 최종 점수별 등급 컷라인과 문구 설정
+const RANK_SETTINGS = {
+  SS: {
+    scoreCut: 800,               // ✏️ 수정 가능: SS 등급 최소 점수
+    title: "SS",                 // ✏️ 수정 가능: 등급 이름
+    color: "#ffb142",
+    message: "👑 완벽에 가까운 장구 마스터!" // ✏️ 수정 가능: 등급 메시지
+  },
+  S: {
+    scoreCut: 600,               // ✏️ 수정 가능: S 등급 최소 점수
+    title: "S",                  // ✏️ 수정 가능: 등급 이름
+    color: "#92D050",
+    message: "🌟 대단한 장구 실력이에요!"    // ✏️ 수정 가능: 등급 메시지
+  },
+  A: {
+    scoreCut: 400,               // ✏️ 수정 가능: A 등급 최소 점수
+    title: "A",                  // ✏️ 수정 가능: 등급 이름
+    color: "#FFB69F",
+    message: "✨ 훌륭한 장구 연주자!!"       // ✏️ 수정 가능: 등급 메시지
+  },
+  B: {
+    scoreCut: 200,               // ✏️ 수정 가능: B 등급 최소 점수
+    title: "B",                  // ✏️ 수정 가능: 등급 이름
+    color: "#7EC8FF",
+    message: "👍 아주 잘했어요~!!"           // ✏️ 수정 가능: 등급 메시지
+  },
+  C: {
+    scoreCut: 0,                 // ✏️ 수정 가능: C 등급 최소 점수
+    title: "C",                  // ✏️ 수정 가능: 등급 이름
+    color: "#a5b1c2",
+    message: "🥁 조금만 더 연습해봐요!"      // ✏️ 수정 가능: 등급 메시지
+  }
+};
+
+const beats = ["쿵", "덕", "덩"];
+let score = 0, time = GAME_PLAY_TIME, running = false;
+let combo = 0, maxCombo = 0; 
+let hitEffects = [];
+let notes = []; 
+
+let countPerfect = 0;
+let countGreat = 0;
+let countGood = 0;
+let countMiss = 0;
+
+const EFFECT_DURATION = 350; 
+let lastHitTime = 0;
+
+const HIT_COOLDOWN = 180;
+const BUFFER_DELAY = 50;
+
+let isLeftTriggered = false;
+let isRightTriggered = false;
+let inputBufferTimeout = null;
+
+const NOTE_SPEED = 0.85; 
+const TARGET_Y_PERCENT = 55; 
+
+let noteSpawnInterval = null;
+let gameTimerInterval = null; 
+
+// 🎼 장단 익히기 모드 변수
+let currentMode = "rhythm";
+let selectedJangdan = "semachi";
+let jangdanIndex = 0;
+let jangdanStage = "listen";
+
+// ════════════════════════════
+// 🥁 연주 모드(play) 전용 변수
+// ════════════════════════════
+const PLAY_TOTAL_LAPS  = 2;    // ✏️ 수정 가능: 연주 모드 총 반복 횟수
+let   playBeatIdx      = 0;    // 현재 박자 인덱스
+let   playLap          = 1;    // 현재 반복 회차
+let   playOkCount      = 0;    // 맞춘 박 수
+let   playMissCount    = 0;    // 놓친 박 수
+let   playTotalBeats   = 0;    // 전체 쳐야 할 박 수 (안침 제외)
+let   playBeatTimer    = null; // 박자 타이머 핸들
+let   playWindowOpen   = false;// 입력 가능 구간 여부
+let   playExpected     = null; // 이번 박자 기대 타입 ("쿵"/"덕"/"덩")
+let   playHitDone      = false;// 이번 박자에 이미 쳤는지
+let playModeStarting = false;
+
+// 🎼 장단 데이터 (기호, 구음, 타입)
+// ✏️ 수정 가능: 각 장단의 name(이름), tempo(박자 간격 ms — 숫자 작을수록 빠름)
+const JANGDAN_DATA = {
+  semachi: {
+    name: "세마치 장단",   // ✏️ 수정 가능: 장단 이름 (화면에 표시됨)
+    tempo: 550,            // ✏️ 수정 가능: 박자 간격(ms). 550 = 약 109BPM
+    symbols: ["덩", "", "", "덩", "", "덕", "쿵", "덕", ""],
+    guiem:   ["⦶", "", "", "⦶", "", "｜", "○", "｜", ""],
+    types:   ["덩", "안침", "안침", "덩", "안침", "덕", "쿵", "덕", "안침"]
+  },
+  jajinmori1: {
+    name: "자진모리 기본 장단", // ✏️ 수정 가능: 장단 이름
+    tempo: 400,                 // ✏️ 수정 가능: 박자 간격(ms). 400 = 약 150BPM
+    symbols: ["덩", "", "", "쿵", "", "", "쿵", "", "덕", "쿵", "", ""],
+    guiem:   ["⦶", "", "", "○", "", "", "○", "", "｜", "○", "", ""],
+    types:   ["덩", "안침", "안침", "쿵", "안침", "안침", "쿵", "안침", "덕", "쿵", "안침", "안침"]
+  },
+  jajinmori2: {
+    name: "자진모리 변형 장단", // ✏️ 수정 가능: 장단 이름
+    tempo: 400,                 // ✏️ 수정 가능: 박자 간격(ms)
+    symbols: ["덩", "", "덕", "쿵", "덕", "", "쿵", "", "덕", "쿵", "덕", ""],
+    guiem:   ["⦶", "", "｜", "○", "｜", "", "○", "", "｜", "○", "｜", ""],
+    types:   ["덩", "안침", "덕", "쿵", "덕", "안침", "쿵", "안침", "덕", "쿵", "덕", "안침"]
+  },
+  hwimori: {
+    name: "휘모리 장단",   // ✏️ 수정 가능: 장단 이름
+    tempo: 300,            // ✏️ 수정 가능: 박자 간격(ms). 300 = 약 200BPM
+    symbols: ["덩", "", "덕", "덕", "쿵", "덕", "쿵", ""],
+    guiem:   ["⦶", "", "｜", "｜", "○", "｜", "○", ""],
+    types:   ["덩", "안침", "덕", "덕", "쿵", "덕", "쿵", "안침"]
+  },
+  jungungmori: {
+    name: "중중모리 장단", // ✏️ 수정 가능: 장단 이름
+    tempo: 500,            // ✏️ 수정 가능: 박자 간격(ms). 500 = 약 120BPM
+    symbols: ["덩", "", "덕", "쿵", "덕", "덕", "쿵", "쿵", "덕", "쿵", "", "쿵"],
+    guiem:   ["⦶", "", "｜", "○", "｜", "｜", "○", "○", "｜", "○", "", "○"],
+    types:   ["덩", "안침", "덕", "쿵", "덕", "덕", "쿵", "쿵", "덕", "쿵", "안침", "쿵"]
+  }
+};
+
+const poolDeong = [new Audio('Janggu_1_3.wav'), new Audio('Janggu_1_3.wav'), new Audio('Janggu_1_3.wav')]; 
+const poolKung   = [new Audio('Janggu_3_3.wav'), new Audio('Janggu_3_3.wav'), new Audio('Janggu_3_3.wav')]; 
+const poolDeok   = [new Audio('Janggu_5_3.wav'), new Audio('Janggu_5_3.wav'), new Audio('Janggu_5_3.wav')]; 
+
+let idxDeong = 0, idxKung = 0, idxDeok = 0;
+
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const leftDrum = document.getElementById("left");
+const rightDrum = document.getElementById("right");
+const leftRail = document.getElementById("left-rail");
+const rightRail = document.getElementById("right-rail");
+const judgmentDisplay = document.getElementById("judgment-display");
+const comboBox = document.getElementById("combo-box");
+
+// ── 노트 생성 ───────────────────────────────────────────
+// 쿵/덕/덩 중 하나를 랜덤으로 골라 해당 레일에 노트 div를 추가
+function spawnNote() {
+  if (!running) return;
+  
+  const type = beats[Math.floor(Math.random() * 3)]; // 랜덤 타입 선택
+  const noteEl = document.createElement("div");
+  noteEl.className = `note ${type === '쿵' ? 'kung' : type === '덕' ? 'deok' : 'deong'}`;
+  noteEl.textContent = type;
+  noteEl.style.top = "-120px"; // 화면 위에서 시작
+  
+  // 타입별로 다른 레일에 배치
+  if (type === "쿵") {
+    leftRail.appendChild(noteEl);       // 쿵: 왼쪽 레일
+  } else if (type === "덕") {
+    rightRail.appendChild(noteEl);      // 덕: 오른쪽 레일
+  } else {
+    document.getElementById("rail-container").appendChild(noteEl); // 덩: 중앙
+    noteEl.style.left = "50%"; 
+  }
+
+  notes.push({
+    element: noteEl,
+    type: type,
+    y: -120,
+    spawnTime: Date.now() // 생성 시각 기록 → updateNotes에서 경과 시간으로 y 계산
+  });
+}
+
+// ── 노트 위치 업데이트 (매 프레임 호출) ────────────────
+// 생성 후 경과 시간 × 속도 계수로 y 위치를 결정 (requestAnimationFrame 기반)
+function updateNotes() {
+  if (!running) return;
+
+  const now = Date.now();
+  const railHeight = leftRail.clientHeight; // 레일 전체 높이 (화면 높이)
+
+  for (let i = notes.length - 1; i >= 0; i--) {
+    let note = notes[i];
+    let elapsed = now - note.spawnTime;
+    note.y = (elapsed * 0.4 * NOTE_SPEED) - 120; // 경과 시간에 비례해 아래로 이동
+
+    note.element.style.top = `${note.y}px`;
+
+    // 판정선을 지나쳐 화면 밖으로 나가면 MISS 처리
+    if (note.y > railHeight + 60) {
+      showJudgment("MISS", "#ff7675");
+      combo = 0; 
+      countMiss++; 
+      updateComboUI();
+      note.element.remove();
+      notes.splice(i, 1);
+    }
+  }
+  requestAnimationFrame(updateNotes); // 다음 프레임에도 계속 업데이트
+}
+
+function showJudgment(text, color) {
+  judgmentDisplay.textContent = text;
+  judgmentDisplay.style.color = color;
+  judgmentDisplay.style.opacity = "1";
+  judgmentDisplay.style.transform = "translate(-50%, -50%) scale(1.2)";
+  
+  setTimeout(() => {
+    judgmentDisplay.style.opacity = "0";
+    judgmentDisplay.style.transform = "translate(-50%, -50%) scale(1)";
+  }, 300);
+}
+
+function updateComboUI() {
+  if (combo > maxCombo) maxCombo = combo;
+  document.getElementById("ui-max-combo").textContent = maxCombo;
+
+  if (combo > 0) {
+    comboBox.textContent = `${combo} COMBO`;
+    comboBox.style.opacity = "1";
+    comboBox.style.transform = "translate(-50%, -50%) scale(1.1)";
+    setTimeout(() => comboBox.style.transform = "translate(-50%, -50%) scale(1)", 100);
+  } else {
+    comboBox.style.opacity = "0"; 
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+//  💥 flash(el, x, y, color, bg)
+//  ─ 드럼 흔들기 애니메이션 + 배경색 잠시 변경 + 원형 파동 이펙트 추가
+//
+//  인자:
+//   · el        : 흔들 드럼 DOM 요소
+//                 (rhythm → #left/#right,  play/jangdan → #mini-left/#mini-right)
+//   · x, y      : 파동 이펙트의 화면 기준 중심 좌표 (px)
+//   · color     : 파동 원의 선 색 (쿵=빨강, 덕=파랑, 덩=노랑)
+//   · hitBgColor: 히트 순간 드럼 배경색 (EFFECT_DURATION 후 흰색으로 복원)
+// ══════════════════════════════════════════════════════════
+function flash(el, effectX, effectY, effectColor, hitBgColor) {
+  // animation을 none으로 초기화 후 강제 reflow를 일으켜
+  // 연속 히트 시에도 shake 애니메이션이 처음부터 재생되게 함
+  el.style.animation = "none";
+  void el.offsetWidth; // reflow 강제 발생 (이 줄이 없으면 animation 재시작 안 됨)
+  el.style.animation  = "drum-shake 0.25s ease-out";
+
+  // 히트 배경색 적용 → EFFECT_DURATION(350ms) 후 흰색으로 원복
+  el.style.background = hitBgColor;
+  setTimeout(() => { el.style.background = "#ffffff"; }, EFFECT_DURATION);
+
+  // 원형 파동 이펙트 데이터를 배열에 추가 → drawEffects()에서 매 프레임 그림
+  hitEffects.push({
+    x: effectX,           // 파동 중심 x (드럼 중앙)
+    y: effectY,           // 파동 중심 y (드럼 중앙)
+    minRadius: 25,        // 파동 시작 반지름 (px)
+    maxRadius: 220,       // 파동 최대 반지름 (px)
+    color: effectColor,   // 파동 선 색상
+    startTime: Date.now() // 생성 시각 → drawEffects에서 경과 시간으로 반지름 보간
+  });
+}
+
+// ══════════════════════════════════════════════════════════
+//  🔊 playSound(type)
+//  ─ 타입(쿵/덕/덩)에 맞는 장구 소리를 풀(Pool)에서 꺼내 재생.
+//
+//  오디오 풀(pool) 패턴:
+//   · 같은 Audio 객체를 연속으로 .play()하면 앞의 소리가 끊기는 문제가 생김.
+//   · 각 타입마다 Audio 객체를 3개씩 준비하고 순서대로 돌려쓰면
+//     빠른 연속 타격 시에도 소리가 끊기지 않음 (Round-Robin).
+//   · currentTime = 0으로 초기화 후 재생해야 처음부터 다시 들림.
+// ══════════════════════════════════════════════════════════
+
+function safeClearAllTimers() {
+  try { clearInterval(noteSpawnInterval); } catch(e){}
+  try { clearInterval(gameTimerInterval); } catch(e){}
+  try { clearTimeout(playBeatTimer); } catch(e){}
+}
+
+function playSound(type) {
+  try {
+    if (type === "쿵") {
+      let audio = poolKung[idxKung];
+      audio.currentTime = 0;
+      audio.play().catch(() => {}); // 자동재생 정책 오류는 무시
+      idxKung = (idxKung + 1) % 3; // 0→1→2→0 순환
+    } else if (type === "덕") {
+      let audio = poolDeok[idxDeok];
+      audio.currentTime = 0;
+      audio.play().catch(() => {});
+      idxDeok = (idxDeok + 1) % 3;
+    } else if (type === "덩") {
+      let audio = poolDeong[idxDeong];
+      audio.currentTime = 0;
+      audio.play().catch(() => {});
+      idxDeong = (idxDeong + 1) % 3;
+    }
+  } catch(e) { console.log(e); }
+}
+
+function executeHit(type) {
+  // ══════════════════════════════════════════════════════════
+  //  히트 실행: 소리 재생 + 드럼 흔들기(shake) + 원형 파동 이펙트
+  //
+  //  【중요】 이펙트 기준 요소는 현재 모드에 따라 달라진다.
+  //   · rhythm 모드  → 큰 장구(#left, #right): 리듬게임 화면 하단에 표시됨
+  //   · play / jangdan 모드 → 미니 드럼(#mini-left, #mini-right): 큰 장구는 숨겨져 있으므로
+  //     미니 드럼의 중심 좌표를 사용해야 원형 파동이 올바른 위치에 나타난다.
+  // ══════════════════════════════════════════════════════════
+
+  // 현재 모드에 맞는 왼쪽/오른쪽 드럼 DOM 요소 선택
+  const isPlayOrJangdan = (currentMode === "play" || currentMode === "jangdan");
+  const elLeft  = isPlayOrJangdan ? document.getElementById("mini-left")  : leftDrum;
+  const elRight = isPlayOrJangdan ? document.getElementById("mini-right") : rightDrum;
+
+  // 각 드럼 요소의 화면 위치(px)에서 중심 좌표 계산
+  const lRect   = elLeft.getBoundingClientRect();
+  const rRect   = elRight.getBoundingClientRect();
+  const lCenterX = lRect.left + lRect.width  / 2;
+  const lCenterY = lRect.top  + lRect.height / 2;
+  const rCenterX = rRect.left + rRect.width  / 2;
+  const rCenterY = rRect.top  + rRect.height / 2;
+
+  // 타입에 따라 해당 드럼에 흔들기 애니메이션 + 배경색 변화 + 파동 이펙트 적용
+  if (type === "쿵") {
+    flash(elLeft,  lCenterX, lCenterY, "#ff7675", "#fecaba"); // 빨간 파동, 연분홍 배경
+  } else if (type === "덕") {
+    flash(elRight, rCenterX, rCenterY, "#3498db", "#d6eaf8"); // 파란 파동, 연파랑 배경
+  } else if (type === "덩") {
+    // 덩은 양손 동시 → 양쪽 드럼 모두 이펙트
+    flash(elLeft,  lCenterX, lCenterY, "#ffcc00", "#fff3cd");
+    flash(elRight, rCenterX, rCenterY, "#ffcc00", "#fff3cd");
+  }
+
+  playSound(type); // 타입에 맞는 장구 소리 재생
+
+  // ── 연주 모드(play) 판정 로직 ──────────────────────────────
+  //  playWindowOpen이 true인 구간(현재 박자의 입력 허용 시간) 안에
+  //  손이 들어오면 정답/오답 여부를 판단한다.
+  if (currentMode === "play" && running && playWindowOpen && !playHitDone) {
+    playHitDone    = true;
+    playWindowOpen = false;
+    clearTimeout(playBeatTimer);               // 타임아웃(MISS) 타이머 취소
+    const ok = (type === playExpected);        // 기대 타입과 실제 타입 비교
+    applyPlayHit(ok, type);
+    playBeatTimer = setTimeout(advancePlayBeat, 130); // 130ms 후 다음 박자로
+  }
+
+  // ── 리듬 게임(rhythm) 판정 로직 ───────────────────────────
+  //  현재 레일에 있는 노트 중 같은 타입의 노트를 찾아
+  //  판정선(targetY)과의 거리(diff)로 PERFECT / GREAT / GOOD을 결정한다.
+  if (currentMode === "rhythm" && running) {
+    const railHeight = leftRail.clientHeight;
+    const targetY    = railHeight * (TARGET_Y_PERCENT / 100); // 판정선 y 좌표
+
+    // 같은 타입의 노트 중 가장 먼저 생성된 노트를 찾음
+    let targetNoteIndex = -1;
+    for (let i = 0; i < notes.length; i++) {
+      if (notes[i].type === type) { targetNoteIndex = i; break; }
+    }
+
+    if (targetNoteIndex !== -1) {
+      const note = notes[targetNoteIndex];
+      const diff = Math.abs(note.y - targetY); // 노트와 판정선의 거리 차이
+
+      if (diff < 80) {
+        // PERFECT: 판정선에서 ±80px 이내
+        combo++;
+        countPerfect++;
+        let addedScore = 15 + (combo >= 20 ? 20 : combo >= 10 ? 10 : 0); // 콤보 보너스
+        score += addedScore;
+        showJudgment("PERFECT!!", "#fdcb6e");
+        note.element.remove();
+        notes.splice(targetNoteIndex, 1);
+      } else if (diff < 120) {
+        // GREAT: ±120px 이내
+        combo++;
+        countGreat++;
+        score += 10;
+        showJudgment("GREAT!", "#55efc4");
+        note.element.remove();
+        notes.splice(targetNoteIndex, 1);
+      } else if (diff < 160) {
+        // GOOD: ±160px 이내
+        combo++;
+        countGood++;
+        score += 5;
+        showJudgment("GOOD", "#74b9ff");
+        note.element.remove();
+        notes.splice(targetNoteIndex, 1);
+      }
+      // 160px 초과 = 판정 없음 (너무 일찍 또는 너무 늦게 침)
+      document.getElementById("score").textContent = score;
+      updateComboUI();
+    }
+  }
+}
+
+// ── 버퍼링된 손 입력 처리 ───────────────────────────────
+// BUFFER_DELAY 동안 들어온 왼손/오른손 신호를 묶어서
+// 쿵(왼손만), 덕(오른손만), 덩(양손 동시) 중 하나로 판정
+function processBufferedHits() {
+  // 장단 학습(listen) 중에는 사용자의 타격 입력을 무시
+  if (currentMode === "jangdan") {
+    isLeftTriggered = false;
+    isRightTriggered = false;
+    inputBufferTimeout = null;
+    return;
+  }
+
+  if (isLeftTriggered && isRightTriggered) {
+    executeHit("덩"); // 양손 → 덩
+  } else if (isLeftTriggered) {
+    executeHit("쿵"); // 왼손만 → 쿵
+  } else if (isRightTriggered) {
+    executeHit("덕"); // 오른손만 → 덕
+  }
+  // 버퍼 초기화
+  isLeftTriggered = false;
+  isRightTriggered = false;
+  inputBufferTimeout = null;
+}
+
+function unlockAndStart() {
+  const allAudios = [...poolDeong, ...poolKung, ...poolDeok];
+  allAudios.forEach(audio => {
+    audio.play().then(() => { audio.pause(); audio.currentTime = 0; }).catch(() => {});
+  });
+  startReady();
+}
+
+function toggleModeSettings() {
+  const mode = document.getElementById("game-mode").value;
+  document.getElementById("rhythm-options").style.display = mode === "rhythm" ? "flex" : "none";
+  document.getElementById("jangdan-options").style.display = mode === "jangdan" ? "flex" : "none";
+}
+
+// ── 모드 선택 후 시작 버튼 클릭 시 호출 ─────────────────
+function startReady() {
+  currentMode = document.getElementById("game-mode").value;
+  selectedJangdan = document.getElementById("jangdan-type").value;
+  selectedDifficulty = document.getElementById("difficulty-select").value;
+
+  document.getElementById("start").style.display = "none";
+  document.getElementById("gameover").style.display = "none";
+
+  // 장단 학습은 카운트다운·안내 없이 바로 시작
+  if (currentMode === "jangdan") {
+    startGameJangdan();
+    return;
+  }
+
+  // 리듬 게임: 손 안내 화면 먼저 표시 → 확인 버튼 → 3·2·1 카운트다운
+  document.getElementById("hand-guide-overlay").style.display = "flex";
+}
+
+// ── 손 안내 확인 버튼 → 카운트다운으로 전환 ──────────────
+function closeHandGuideAndReady() {
+  document.getElementById("hand-guide-overlay").style.display = "none";
+
+  // 3·2·1 카운트다운 시작
+  const readyOverlay = document.getElementById("ready-overlay");
+  readyOverlay.style.display = "flex";
+  
+  let count = 3;
+  readyOverlay.textContent = count; // 처음에 3 표시
+
+  const countInterval = setInterval(() => {
+    count--;
+    
+    if (count > 0) {
+      // 2, 1 표시
+      readyOverlay.textContent = count;
+    } else if (count === 0) {
+      // 0일 때 "시작! 🎉" 표시
+      readyOverlay.textContent = "시작! 🎉";
+    } else {
+      // 카운트가 0보다 작아지면(즉, "시작!" 이후 시간이 조금 흐른 뒤) 종료
+      clearInterval(countInterval);
+      readyOverlay.style.display = "none";
+      
+      // 실제 게임 시작 함수 호출
+      if (typeof startGame === 'function') {
+        startGame();
+      }
+    }
+  }, 1000);
+}
+
+function setupJeongganboHTML() {
+  const data = JANGDAN_DATA[selectedJangdan];
+  const symbolRow = document.getElementById("jeonggan-symbol-row");
+  const guiemRow  = document.getElementById("jeonggan-guiem-row");
+  symbolRow.innerHTML = "";
+  guiemRow.innerHTML  = "";
+
+  // 박자 칸 생성
+  data.symbols.forEach((sym, idx) => {
+    const tdSym = document.createElement("td");
+    tdSym.id = `jg-${idx}`;
+    tdSym.textContent = sym;
+    symbolRow.appendChild(tdSym);
+
+    const tdGui = document.createElement("td");
+    tdGui.id = `jgg-${idx}`;
+    tdGui.textContent = data.guiem[idx];
+    guiemRow.appendChild(tdGui);
+  });
+}
+
+
+
+function startGameJangdan() {
+  // ══════════════════════════════════════════════════════════
+  //  장단 학습(listen) 모드 초기화
+  //  ─ 리듬 게임 전용 UI(노트 레일, 판정선, 점수판 등)만 숨기고,
+  //    video + canvas는 반드시 유지해야 MediaPipe 손 인식이 작동한다.
+  //    video·canvas를 숨기면 손 감지가 멈춰 미니 드럼 히트와
+  //    원형 파동 이펙트가 전혀 나타나지 않는다.
+  // ══════════════════════════════════════════════════════════
+  running = true;
+  jangdanIndex = 0;
+  jangdanStage = "listen"; // 현재 단계: 자동 시범 재생 중
+
+  // ── 리듬 게임 전용 요소만 숨기기 ────────────────────────
+  document.getElementById("ui").style.display              = "none"; // 점수/시간 HUD
+  document.getElementById("rail-container").style.display  = "none"; // 노트 레일
+  document.getElementById("judgment-bar").style.display    = "none"; // 판정선
+  document.getElementById("judgment-display").style.display= "none"; // PERFECT/MISS 텍스트
+  document.getElementById("combo-box").style.display       = "none"; // 콤보 표시
+  document.getElementById("janggu-container").style.display= "none"; // 큰 장구(#left, #right)
+
+  // ── video·canvas는 절대로 숨기지 않음 ────────────────────
+  //  · video : 카메라 피드를 MediaPipe에 공급 → 끄면 손 감지 불가
+  //  · canvas: 손 위치 표시(노란 원)와 히트 이펙트(원형 파동)를 여기에 그림
+  document.getElementById("video").style.display  = "block";
+  document.getElementById("canvas").style.display = "block";
+
+  // ── 장단 학습 UI 표시 ─────────────────────────────────────
+  document.getElementById("stop-container").style.display     = "block"; // 그만하기 버튼
+  document.getElementById("jangdan-drum-guide").style.display = "flex";  // 미니 장구
+
+  // ── 정간보 표시 설정 ──────────────────────────────────────
+  // 정간보 컨테이너를 상단에 고정하고, 미니 장구가 차지하는 하단 공간을 확보
+  const jc = document.getElementById("jeongganbo-container");
+  jc.style.display = "block";
+  jc.style.top     = "10px";
+  jc.style.bottom  = "300px"; // 미니 장구 높이(약 300px)만큼 여백
+
+  setupJeongganboHTML(); // 선택된 장단의 정간보 셀 생성
+
+  const data     = JANGDAN_DATA[selectedJangdan];
+  const titleBox = document.getElementById("jeongganbo-title");
+  titleBox.style.background = "none";
+  titleBox.style.color      = "#000000";
+
+  const miniLeft  = document.getElementById("mini-left");
+  const miniRight = document.getElementById("mini-right");
+
+  // ── 2바퀴 자동 시범 재생 설정 ────────────────────────────
+  const LISTEN_LAPS = 2;  // ✏️ 수정 가능: 장단 듣기 반복 횟수
+  let listenLap = 1;      // 현재 회차
+
+  function updateListenTitle() {
+    titleBox.textContent = `🎧 ${data.name}을 들어보아요 (${listenLap}/${LISTEN_LAPS})`;
+    titleBox.style.color = "#000000";
+  }
+  updateListenTitle();
+
+  // ── flashMini(type): 자동 시범 재생 시 미니 드럼 시각 피드백 ──
+  //  · 소리가 나는 박자에 맞춰 해당 드럼에 hit/hit-both 클래스를 잠깐 추가
+  //  · executeHit()의 flash()와 달리 파동 이펙트는 없음 (자동 재생이므로)
+  //  · 학생이 손으로 직접 칠 때는 executeHit() → flash()가 따로 실행됨
+  function flashMini(type) {
+    miniLeft.classList.remove("hit", "hit-both");
+    miniRight.classList.remove("hit", "hit-both");
+    if (type === "쿵") {
+      miniLeft.classList.add("hit");
+      setTimeout(() => miniLeft.classList.remove("hit"), 200);
+    } else if (type === "덕") {
+      miniRight.classList.add("hit");
+      setTimeout(() => miniRight.classList.remove("hit"), 200);
+    } else if (type === "덩") {
+      miniLeft.classList.add("hit-both");
+      miniRight.classList.add("hit-both");
+      setTimeout(() => {
+        miniLeft.classList.remove("hit-both");
+        miniRight.classList.remove("hit-both");
+      }, 200);
+    }
+  }
+
+  // ── playBeat(): 현재 jangdanIndex 박자를 재생 ───────────────
+  //  · 정간보에서 현재 칸을 주황(active)으로 강조
+  //  · 안침(쉬는 박)이 아니면 소리와 드럼 시각 피드백 재생
+  function playBeat() {
+    for (let i = 0; i < data.symbols.length; i++) {
+      const tdSym = document.getElementById(`jg-${i}`);
+      const tdGui = document.getElementById(`jgg-${i}`);
+      // 현재 인덱스만 active, 나머지는 클래스 제거
+      if (tdSym) tdSym.classList.toggle("active", i === jangdanIndex);
+      if (tdGui) tdGui.classList.toggle("active", i === jangdanIndex);
+    }
+    const currentType = data.types[jangdanIndex];
+    if (currentType !== "안침") {
+      playSound(currentType);   // 장구 소리 재생
+      flashMini(currentType);   // 미니 드럼 시각 피드백 (자동 재생용)
+    }
+  }
+
+  setTimeout(() => playBeat(), 100); // 첫 번째 박자 재생 (오디오 unlock 후 약간 지연)
+
+  // ── 자동 시범 재생 루프 ────────────────────────────────────
+  //  data.tempo(ms) 간격으로 다음 박자로 넘어감.
+  //  LISTEN_LAPS 바퀴가 끝나면 endGameJangdan()으로 연주 모드 전환.
+  noteSpawnInterval = setInterval(() => {
+    jangdanIndex++;
+
+    if (jangdanIndex >= data.symbols.length) {
+      jangdanIndex = 0; // 한 바퀴 완료 → 처음으로
+
+      if (listenLap >= LISTEN_LAPS) {
+        endGameJangdan(); // 목표 바퀴 수 달성 → 연주 모드로 전환
+        return;
+      }
+      listenLap++;
+      updateListenTitle();
+    }
+
+    playBeat();
+  }, data.tempo);
+}
+
+
+function endGameJangdan() {
+  clearInterval(noteSpawnInterval);
+  running = false;
+
+  document.getElementById("jeongganbo-container").style.display  = "none";
+  document.getElementById("jangdan-drum-guide").style.display    = "none";
+  document.getElementById("stop-container").style.display        = "none";
+
+  const data = JANGDAN_DATA[selectedJangdan];
+  document.getElementById("pi-jangdan-name").textContent = data.name;
+
+  // pi-countdown 숨기기 (연주 시작 카운트는 startPlayMode에서 처리)
+  document.getElementById("pi-countdown").style.display = "none";
+
+  const btn = document.getElementById("pi-start-btn");
+  btn.style.display = "block";
+  playModeStarting = false;
+
+  btn.onclick = () => {
+    if (playModeStarting) return;
+    playModeStarting = true;
+    btn.style.display = "none";
+    startPlayMode();
+  };
+
+  document.getElementById("play-intro").style.display = "flex";
+}
+
+function calculateRank(finalScore) {
+  const rEl = document.getElementById("rank-display");
+  const mEl = document.getElementById("rank-message");
+  
+  let selectedRank = RANK_SETTINGS.C; 
+
+  if (finalScore >= RANK_SETTINGS.SS.scoreCut) {
+    selectedRank = RANK_SETTINGS.SS;
+  } else if (finalScore >= RANK_SETTINGS.S.scoreCut) {
+    selectedRank = RANK_SETTINGS.S;
+  } else if (finalScore >= RANK_SETTINGS.A.scoreCut) {
+    selectedRank = RANK_SETTINGS.A;
+  } else if (finalScore >= RANK_SETTINGS.B.scoreCut) {
+    selectedRank = RANK_SETTINGS.B;
+  }
+
+  rEl.textContent = selectedRank.title;
+  rEl.style.color = selectedRank.color; 
+  mEl.textContent = selectedRank.message;
+}
+
+function stopGameAndShowResult() {
+  clearInterval(gameTimerInterval);
+  clearInterval(noteSpawnInterval);
+  running = false;
+
+  document.getElementById("stop-container").style.display = "none";
+  document.getElementById("jeongganbo-container").style.display = "none";
+
+  // 장단 학습 모드: 그만하기 → 연주 전환 화면
+  if (currentMode === "jangdan") {
+    endGameJangdan();
+    return;
+  }
+
+  // 연주 모드: 그만하기 → 현재까지 결과 표시
+  if (currentMode === "play") {
+    clearTimeout(playBeatTimer);
+    playWindowOpen = false;
+    showPlayResult();
+    return;
+  }
+
+  notes.forEach(n => n.element.remove());
+  notes = [];
+
+  document.getElementById("result-score").textContent = score;
+  document.getElementById("result-max-combo").textContent = maxCombo;
+  document.getElementById("rhythm-stats").style.display = "grid";
+  document.getElementById("stat-perfect").textContent = countPerfect;
+  document.getElementById("stat-great").textContent = countGreat;
+  document.getElementById("stat-good").textContent = countGood;
+  document.getElementById("stat-miss").textContent = countMiss;
+  document.getElementById("gameover-msg").textContent = "정말 멋진 연주였어요!";
+  document.getElementById("final-info-box").style.display = "flex";
+  calculateRank(score);
+  document.getElementById("gameover").style.display = "flex";
+}
+
+function startGame() {
+  running = true;
+  time = GAME_PLAY_TIME;
+  document.getElementById("time").textContent = time;
+
+
+  document.getElementById("stop-container").style.display = "block";
+  document.getElementById("ui").style.display = "flex";
+  document.getElementById("rail-container").style.display = "flex";
+  document.getElementById("jeongganbo-container").style.display = "none";
+
+  const diff = selectedDifficulty;
+  let spawnRate = diff === "easy" ? 1800 : diff === "hard" ? 800 : 1300;
+
+  noteSpawnInterval = setInterval(spawnNote, spawnRate); 
+  updateNotes(); 
+
+  gameTimerInterval = setInterval(() => {
+    time--;
+    document.getElementById("time").textContent = time;
+    if (time <= 0) {
+      clearInterval(gameTimerInterval);
+      clearInterval(noteSpawnInterval);
+      running = false;
+      
+      document.getElementById("stop-container").style.display = "none";
+      notes.forEach(n => n.element.remove());
+      notes = [];
+
+      document.getElementById("result-score").textContent = score;
+      document.getElementById("result-max-combo").textContent = maxCombo;
+      document.getElementById("stat-perfect").textContent = countPerfect;
+      document.getElementById("stat-great").textContent = countGreat;
+      document.getElementById("stat-good").textContent = countGood;
+      document.getElementById("stat-miss").textContent = countMiss;
+      document.getElementById("rhythm-stats").style.display = "grid";
+      document.getElementById("gameover-msg").textContent = "정말 멋진 연주였어요!";
+      calculateRank(score);
+      document.getElementById("gameover").style.display = "flex";
+    }
+  }, 1000);
+}
+
+// ══════════════════════════════════════════
+//  🥁 연주 모드(play) 함수 모음
+// ══════════════════════════════════════════
+
+function backToStartFromIntro() {
+  playModeStarting = false;
+  document.getElementById("play-intro").style.display = "none";
+  document.getElementById("pi-countdown").style.display = "none";
+  restartGame();
+}
+
+function backToStartFromResult() {
+  document.getElementById("play-result").style.display = "none";
+  restartGame();
+}
+
+function replayPlayMode() {
+  playModeStarting = false;
+  document.getElementById("play-result").style.display = "none";
+  startPlayMode();
+}
+
+// ── 연주 모드 시작 ────────────────────────
+function startPlayMode() {
+  const data = JANGDAN_DATA[selectedJangdan];
+
+  // 변수 초기화
+  playBeatIdx    = 0;
+  playLap        = 1;
+  playOkCount    = 0;
+  playMissCount  = 0;
+  playHitDone    = false;
+  playWindowOpen = false;
+  playExpected   = null;
+  playTotalBeats = data.types.filter(t => t !== "안침").length * PLAY_TOTAL_LAPS;
+
+  jangdanStage = "play";
+  currentMode = "play";
+
+  // 전환 화면 닫기
+  document.getElementById("play-intro").style.display = "none";
+
+  // 손 인식용 비디오·캔버스 켜기
+  document.getElementById("video").style.display  = "block";
+  document.getElementById("canvas").style.display = "block";
+
+  // UI 표시
+  document.getElementById("jangdan-drum-guide").style.display = "flex";
+  document.getElementById("stop-container").style.display     = "block";
+  document.getElementById("play-hud").style.display           = "flex";
+  document.getElementById("ph-lap").textContent               = "1";
+  document.getElementById("ph-laps-total").textContent        = PLAY_TOTAL_LAPS;
+  document.getElementById("ph-ok").textContent                = "0";
+  document.getElementById("ph-miss").textContent              = "0";
+  document.getElementById("play-judgment").style.opacity      = "0";
+
+  // 정간보 초기화 & 표시
+  const jc = document.getElementById("jeongganbo-container");
+  jc.style.display = "block";
+  jc.style.top     = "10px";
+  jc.style.bottom  = "";
+  setupJeongganboHTML();
+  document.getElementById("jeongganbo-title").textContent = `🥁 ${data.name}  ▷  박자에 맞춰 쳐보세요!`;
+  document.getElementById("jeongganbo-title").style.color = "#000000";
+
+  // running=true로 먼저 설정해야 카운트다운 중에도 MediaPipe 손 인식이 유지됨
+  // (hands.onResults의 if(!running) return 때문에 카운트 중 손 추적이 끊기면 연주 시작 후 인식 불가)
+  running = true;
+
+  // 예비박 카운트다운 3·2·1·시작! 후 연주 시작
+  const readyOverlay = document.getElementById("ready-overlay");
+  readyOverlay.style.display = "flex";
+  let count = 3;
+  readyOverlay.textContent = count;
+
+  const playCountInterval = setInterval(() => {
+    count--;
+    if (count > 0) {
+      readyOverlay.textContent = count;
+    } else {
+      // count === 0: "시작!" 표시 후 interval 종료
+      clearInterval(playCountInterval);
+      readyOverlay.textContent = "시작! 🎉"; // ✏️ 수정 가능: 카운트 종료 후 표시 문구
+      // "시작!" 표시 후 1.5초 텀을 두고 연주 시작 (첫 음 대응 시간 확보)
+      setTimeout(() => {                      // ✏️ 수정 가능: 숫자(1500) = 대기 시간(ms), 1500 = 1.5초
+        readyOverlay.style.display = "none";
+        schedulePlayBeat();
+      }, 1500);
+    }
+  }, 1000);                                   // ✏️ 수정 가능: 숫자(1000) = 카운트 간격(ms), 1000 = 1초
+}
+
+// ── 박자 스케줄러 ────────────────────────
+function schedulePlayBeat() {
+  const data = JANGDAN_DATA[selectedJangdan];
+
+  // 한 바퀴 돌았으면
+  if (playBeatIdx >= data.symbols.length) {
+    playLap++;
+    playBeatIdx = 0;
+
+    if (playLap > PLAY_TOTAL_LAPS) {
+      showPlayResult();
+      return;
+    }
+
+    // 정간보 색상 리셋
+    document.getElementById("ph-lap").textContent = playLap;
+    for (let i = 0; i < data.symbols.length; i++) {
+      const s = document.getElementById(`jg-${i}`);
+      const g = document.getElementById(`jgg-${i}`);
+      if (s) s.className = "";
+      if (g) g.className = "";
+    }
+  }
+
+  const type  = data.types[playBeatIdx];
+  const tempo = data.tempo;
+
+  // 현재 칸 초록 하이라이트
+  const tdS = document.getElementById(`jg-${playBeatIdx}`);
+  const tdG = document.getElementById(`jgg-${playBeatIdx}`);
+  if (tdS) { tdS.className = ""; tdS.classList.add("play-cur"); }
+  if (tdG) { tdG.className = ""; tdG.classList.add("play-cur"); }
+
+  if (type === "안침") {
+    // 쉬는 박 → 바로 다음으로
+    playWindowOpen = false;
+    playBeatTimer  = setTimeout(() => {
+      if (tdS) tdS.classList.remove("play-cur");
+      if (tdG) tdG.classList.remove("play-cur");
+      playBeatIdx++;
+      schedulePlayBeat();
+    }, tempo);
+
+  } else {
+    // 쳐야 하는 박 → 입력 창 열기
+    playExpected   = type;
+    playWindowOpen = true;
+    playHitDone    = false;
+
+    playBeatTimer = setTimeout(() => {
+      // 시간 초과 → MISS
+      if (!playHitDone) {
+        playWindowOpen = false;
+        setPlayCellState(playBeatIdx, "play-miss");
+        playMissCount++;
+        document.getElementById("ph-miss").textContent = playMissCount;
+        showPlayJudgment("놓쳤어요 ❌", "#FFB69F"); // ✏️ 수정 가능: 시간초과 판정 문구
+      }
+      advancePlayBeat();
+    }, tempo);
+  }
+}
+
+// ── 다음 박자로 전진 ─────────────────────
+function advancePlayBeat() {
+  playBeatIdx++;
+  schedulePlayBeat();
+}
+
+// ── 히트 처리 (맞음/틀림) ───────────────
+function applyPlayHit(ok, hitType) {
+  if (ok) {
+    playOkCount++;
+    setPlayCellState(playBeatIdx, "play-ok");
+    showPlayJudgment("딱 맞아요! ✅", "#7EC8FF"); // ✏️ 수정 가능: 정답 판정 문구
+    document.getElementById("ph-ok").textContent = playOkCount;
+  } else {
+    playMissCount++;
+    setPlayCellState(playBeatIdx, "play-bad");
+    showPlayJudgment(`아쉬워요! (${playExpected} 이에요)`, "#FFB69F"); // ✏️ 수정 가능: 오답 판정 문구
+    document.getElementById("ph-miss").textContent = playMissCount;
+  }
+}
+
+function setPlayCellState(idx, cls) {
+  const s = document.getElementById(`jg-${idx}`);
+  const g = document.getElementById(`jgg-${idx}`);
+  if (s) { s.className = ""; s.classList.add(cls); }
+  if (g) { g.className = ""; g.classList.add(cls); }
+}
+
+function showPlayJudgment(text, color) {
+  const el = document.getElementById("play-judgment");
+  el.textContent     = text;
+  el.style.color     = color;
+  el.style.opacity   = "1";
+  el.style.transform = "translate(-50%, -50%) scale(1.15)";
+  clearTimeout(el._t);
+  el._t = setTimeout(() => {
+    el.style.opacity   = "0";
+    el.style.transform = "translate(-50%, -50%) scale(1)";
+  }, 500);
+}
+
+// ── 연주 결과 화면 ───────────────────────
+function showPlayResult() {
+  running = false;
+  clearTimeout(playBeatTimer);
+
+  // 연주 UI 정리
+  document.getElementById("jangdan-drum-guide").style.display   = "none";
+  document.getElementById("stop-container").style.display       = "none";
+  document.getElementById("play-hud").style.display             = "none";
+  document.getElementById("jeongganbo-container").style.display = "none";
+  document.getElementById("video").style.display                = "none";
+  document.getElementById("canvas").style.display               = "none";
+
+  // 정확도 계산
+  const pct = playTotalBeats > 0
+    ? Math.round((playOkCount / playTotalBeats) * 100)
+    : 0;
+
+  document.getElementById("pr-ok").textContent  = playOkCount;
+  document.getElementById("pr-bad").textContent = playMissCount;
+  document.getElementById("pr-pct").textContent = pct + "%";
+
+  let grade, msg, color;
+  // ✏️ 수정 가능: 정확도별 등급 문구 (pct = 정확도 %)
+  if      (pct >= 90) { grade = "🏆 완벽!";    color = "#fdcb6e"; msg = "장구 마스터 인증! 정말 대단해요!"; }
+  else if (pct >= 70) { grade = "👍 훌륭해요!"; color = "#00b894"; msg = "거의 다 맞췄어요! 조금만 더 연습하면 완벽!"; }
+  else if (pct >= 50) { grade = "😊 잘했어요!"; color = "#0984e3"; msg = "반 이상 성공! 한 번 더 도전해봐요!"; }
+  else                { grade = "🎵 연습 중!";  color = "#a29bfe"; msg = "장단을 다시 듣고 따라쳐봐요!"; }
+
+  document.getElementById("pr-grade").textContent = grade;
+  document.getElementById("pr-grade").style.color = color;
+  document.getElementById("pr-msg").textContent   = msg;
+  document.getElementById("play-result").style.display = "flex";
+}
+
+function restartGame() {
+  score = 0; 
+  time = GAME_PLAY_TIME; 
+  combo = 0; 
+  maxCombo = 0;
+  countPerfect = 0; 
+  countGreat = 0; 
+  countGood = 0; 
+  countMiss = 0;
+  jangdanIndex = 0;
+  jangdanStage = "listen";
+  
+  document.getElementById("score").textContent = score;
+  document.getElementById("time").textContent = time;
+  updateComboUI();
+  
+  document.getElementById("stop-container").style.display      = "none";
+  document.getElementById("jangdan-drum-guide").style.display  = "none";
+  document.getElementById("hand-guide-overlay").style.display  = "none"; // 손 안내 화면 초기화
+  document.getElementById("gameover").style.display            = "none";
+  document.getElementById("play-intro").style.display          = "none";
+  document.getElementById("play-result").style.display         = "none";
+  document.getElementById("play-hud").style.display            = "none";
+  document.getElementById("jeongganbo-container").style.display = "none";
+  document.getElementById("rail-container").style.display      = "flex";
+  document.getElementById("ui").style.display                  = "flex";
+  document.getElementById("judgment-bar").style.display        = "block";
+  document.getElementById("judgment-display").style.display    = "block";
+  document.getElementById("combo-box").style.display           = "block";
+  document.getElementById("janggu-container").style.display    = "flex";
+  document.getElementById("video").style.display               = "block";
+  document.getElementById("canvas").style.display              = "block";
+  // 정간보 위치 원래대로 초기화
+  const jc = document.getElementById("jeongganbo-container");
+  jc.style.top = "8px";
+  jc.style.bottom = "360px";
+  document.getElementById("rhythm-stats").style.display = "grid";
+  document.getElementById("final-info-box").style.display = "flex";
+  document.getElementById("gameover-msg").style.fontSize = "26px";
+  document.getElementById("start").style.display = "flex";
+}
+
+navigator.mediaDevices.getUserMedia({video: true})
+  .then(s => video.srcObject = s)
+  .catch(e => alert("카메라 권한을 확인해 주세요!"));
+
+const hands = new Hands({
+  locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+});
+
+hands.setOptions({
+  maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.4, minTrackingConfidence: 0.4
+});
+
+
+// ══════════════════════════════════════════════════════════
+//  🎆 drawEffects()
+//  ─ hitEffects 배열에 있는 원형 파동 이펙트를 canvas에 그림.
+//    hands.onResults() 에서 매 카메라 프레임마다 호출된다.
+//
+//  동작 원리:
+//   · 각 이펙트는 생성 시각(startTime)과 현재 시각의 차이로 진행도(progress)를 계산
+//   · easeProgress: cubic ease-out 보간 → 처음엔 빠르고 끝에선 천천히 커지는 느낌
+//   · 반지름: minRadius → maxRadius 사이를 easeProgress에 따라 보간
+//   · 투명도: 1(불투명) → 0(투명)으로 선형 감소
+//   · EFFECT_DURATION(350ms)이 지나면 배열에서 제거
+// ══════════════════════════════════════════════════════════
+function drawEffects() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height); // 이전 프레임 전체 지우기
+  const now = Date.now();
+
+  // 배열을 뒤에서부터 순회해야 splice로 제거해도 인덱스가 안 밀림
+  for (let i = hitEffects.length - 1; i >= 0; i--) {
+    let fx      = hitEffects[i];
+    let elapsed = now - fx.startTime; // 이펙트 생성 후 경과 시간 (ms)
+
+    if (elapsed >= EFFECT_DURATION) {
+      hitEffects.splice(i, 1); // 수명 다한 이펙트 제거
+      continue;
+    }
+
+    let progress      = elapsed / EFFECT_DURATION;               // 0 → 1
+    let easeProgress  = 1 - Math.pow(1 - progress, 3);           // cubic ease-out
+    let currentOpacity= 1 - progress;                            // 점점 투명해짐
+    let currentRadius = fx.minRadius + (fx.maxRadius - fx.minRadius) * easeProgress; // 점점 커짐
+
+    // 원형 파동 선 그리기
+    ctx.beginPath();
+    ctx.arc(fx.x, fx.y, currentRadius, 0, Math.PI * 2);
+    ctx.strokeStyle  = fx.color;
+    ctx.globalAlpha  = currentOpacity * 0.8; // 최대 80% 불투명도로 시작
+    ctx.lineWidth    = 14;
+    ctx.stroke();
+
+    ctx.globalAlpha = 1.0; // 다음 그리기 작업에 영향 안 주도록 복원
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+//  📷 MediaPipe Hands 결과 처리 (매 카메라 프레임마다 호출)
+//
+//  처리 순서:
+//   1. 캔버스 리셋 + 파동 이펙트 갱신 (항상 실행)
+//   2. 손 랜드마크로 손바닥 중심 좌표 계산
+//   3. 손 위치를 노란 원으로 시각화
+//   4. 모드별 판정 기준 드럼 영역과 겹치는지 확인
+//   5. 쿨다운이 지났으면 버퍼에 쌓아 processBufferedHits() 호출
+//
+//  【장단 학습 모드 특이사항】
+//   · listen 단계에서도 손 인식과 히트 이펙트는 작동해야 한다.
+//     (학생이 자유롭게 따라 쳐볼 수 있도록)
+//   · 단, running = false 이면 손 추적 자체를 막으므로
+//     장단 모드는 running 체크를 별도로 처리한다.
+// ══════════════════════════════════════════════════════════
+hands.onResults(results => {
+  // ── Step 1: 캔버스 크기 동기화 + 파동 이펙트 프레임 갱신 ──
+  //  innerWidth/innerHeight로 매 프레임 리셋해야 창 크기 변화에 대응된다.
+  canvas.width  = innerWidth;
+  canvas.height = innerHeight;
+  drawEffects(); // 현재 살아있는 파동 이펙트를 canvas에 그림
+
+  // ── Step 2: 게임 중이 아니면 손 판정 건너뜀 ───────────────
+  //  단, 장단 학습(jangdan) 모드는 listen 단계에서도 손 반응이 필요하므로
+  //  running이 false여도 통과시킨다. (listen 중에는 running=true이므로 현재는 안전)
+  if (!running) return;
+
+  let leftDetected  = false;
+  let rightDetected = false;
+
+  if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+
+    // ── Step 3: 감지된 손을 깊이(z) 기준으로 정렬, 가장 가까운 1명의 손만 처리 ──
+    //  lm[9].z : 중지 기저 관절의 z값. 값이 작을수록 카메라에 가까움.
+    //  여러 사람의 손이 감지될 때, 가장 앞에 있는(z값 최소) 손의 z값 기준으로
+    //  같은 깊이 범위(0.1 이내)에 있는 손만 취함 → 뒤에 있는 친구 손은 무시됨.
+    const sortedHands = results.multiHandLandmarks
+      .map(lm => ({ landmarks: lm, depth: lm[9].z }))
+      .sort((a, b) => a.depth - b.depth);
+
+    // 가장 가까운 손의 z값
+    const closestDepth = sortedHands[0].depth;
+    // 가장 가까운 손과 깊이 차이가 0.12 이내인 손만 사용 (같은 사람의 양손)
+    const DEPTH_THRESHOLD = 0.12;
+    const closestHands = sortedHands.filter(h => Math.abs(h.depth - closestDepth) <= DEPTH_THRESHOLD).slice(0, 2);
+
+    // ── Step 4: 모드별 히트 판정 기준 드럼 영역 결정 ───────────
+    //  · rhythm 모드     → 화면 하단의 큰 장구(#left, #right)
+    //  · play / jangdan  → 같은 자리에 표시되는 미니 드럼(#mini-left, #mini-right)
+    //    (큰 장구는 이 두 모드에서 display:none 상태임)
+    const isPlayOrJangdan = (currentMode === "play" || currentMode === "jangdan");
+    const hitTargetLeft  = isPlayOrJangdan
+      ? document.getElementById("mini-left").getBoundingClientRect()
+      : leftDrum.getBoundingClientRect();
+    const hitTargetRight = isPlayOrJangdan
+      ? document.getElementById("mini-right").getBoundingClientRect()
+      : rightDrum.getBoundingClientRect();
+
+    for (const hand of closestHands) {
+      const lm   = hand.landmarks;
+      // lm[9]: 중지(Middle Finger) 기저 관절 — 손바닥 중심에 가장 가까운 랜드마크
+      // x좌표: 카메라 원본은 좌우 반전이므로 (1 - palm.x)로 보정
+      const palm = lm[9];
+      const x    = (1 - palm.x) * innerWidth;
+      const y    = palm.y * innerHeight;
+
+      // ── Step 5: 손 위치를 노란 원으로 화면에 표시 ─────────────
+      //  장단 학습 포함 모든 모드에서 canvas가 켜져 있으므로 항상 보인다.
+      ctx.beginPath();
+      ctx.arc(x, y, 26, 0, Math.PI * 2);
+      ctx.fillStyle   = "#ffeb3b"; // 노란색 채우기
+      ctx.strokeStyle = "#4a3728"; // 갈색 테두리
+      ctx.lineWidth   = 4;
+      ctx.fill();
+      ctx.stroke();
+
+      // ── Step 6: 손이 드럼 영역 안에 있는지 확인 ────────────────
+      //  getBoundingClientRect()는 요소의 뷰포트 기준 위치를 반환.
+      //  x, y가 해당 사각형 내부에 있으면 해당 드럼이 감지된 것으로 처리.
+      if (x > hitTargetLeft.left  && x < hitTargetLeft.right  &&
+          y > hitTargetLeft.top   && y < hitTargetLeft.bottom)  leftDetected  = true;
+      if (x > hitTargetRight.left && x < hitTargetRight.right &&
+          y > hitTargetRight.top  && y < hitTargetRight.bottom) rightDetected = true;
+    }
+
+    const now = Date.now();
+
+    // ── Step 7: 히트 쿨다운 체크 후 버퍼에 기록 ───────────────
+    //  HIT_COOLDOWN(180ms) 이내의 중복 히트는 무시한다.
+    //  이전에는 jangdan listen 단계에서 return 했으나,
+    //  이제는 listen 중에도 자유롭게 따라칠 수 있도록 제거함.
+    if (now - lastHitTime > HIT_COOLDOWN) {
+      if (leftDetected)  isLeftTriggered  = true;
+      if (rightDetected) isRightTriggered = true;
+
+      // BUFFER_DELAY(50ms) 안에 들어온 왼손·오른손 신호를 묶어서
+      // 쿵 / 덕 / 덩(양손) 중 하나로 판정 (processBufferedHits 참고)
+      if (isLeftTriggered || isRightTriggered) {
+        if (!inputBufferTimeout) {
+          inputBufferTimeout = setTimeout(() => {
+            processBufferedHits();
+            lastHitTime = Date.now();
+          }, BUFFER_DELAY);
+        }
+      }
+    }
+  }
+});
+
+const camera = new Camera(video, {
+  onFrame: async () => { await hands.send({image: video}); },
+  width: 1280,
+  height: 720
+});
+camera.start();
+</script>
+</body>
+</html>
